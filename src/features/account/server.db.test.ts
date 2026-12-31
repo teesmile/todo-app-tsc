@@ -117,6 +117,14 @@ describe('functions', () => {
     expect(data).toBe(1)
   })
 
+  it('shows anyone holding the public key the one heartbeat row, and lets nobody change it', async () => {
+    const heartbeat = () => anonClient().from('heartbeat')
+    expect((await heartbeat().select('*')).data).toEqual([{ id: 1 }])
+    expect((await heartbeat().insert({ id: 1 })).error?.code).toBe('42501')
+    expect((await heartbeat().update({ id: 1 }).eq('id', 1)).error?.code).toBe('42501')
+    expect((await heartbeat().delete().eq('id', 1)).error?.code).toBe('42501')
+  })
+
   it('delete_my_account removes the caller and their rows, and nobody else\'s', async () => {
     const a = await createUser('a')
     const b = await createUser('b')

@@ -1,22 +1,31 @@
 name: Keep Supabase awake
 
-# The free plan pauses a project after 7 days without database activity.
-# This calls public.ping() (returns 1, touches no table) every 3 days with the
-# publishable key, which is public by design. Scheduled workflows run only on
-# the default branch.
+# The free plan pauses a project that gets too few requests in a week, and
+# Supabase says a few a day are enough. So every four hours this reads the one
+# row of public.heartbeat, five times over, with the publishable key, which is
+# public by design. Scheduled workflows run only on the default branch.
 on:
   schedule:
-    - cron: '17 6 */3 * *'
+    - cron: '17 */4 * * *'
   workflow_dispatch:
+
+permissions: {}
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Call public.ping()
+      - name: Read public.heartbeat
+        shell: bash
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          curl --fail --silent --show-error -X POST "$SUPABASE_URL/rest/v1/rpc/ping" \
-            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Content-Type: application/json" -d '{}'
+          for read in 1 2 3 4 5; do
+            row=$(curl --fail --silent --show-error --retry 3 --max-time 30 \
+              "$SUPABASE_URL/rest/v1/heartbeat?select=id" -H "apikey: $SUPABASE_PUBLISHABLE_KEY")
+            echo "Read $read: $row"
+            [ "$row" = '[{"id":1}]' ]
+            sleep 5
+          done
